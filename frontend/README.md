@@ -1,6 +1,6 @@
 # Frontend
 
-Next.js chat UI for indexing a GitHub repository and asking codebase questions.
+Next.js chat UI for indexing a GitHub repository and asking codebase questions. The UI includes an AI provider selector for OpenAI API mode or Local Llama mode.
 
 Run from this folder:
 

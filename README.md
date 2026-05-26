@@ -42,7 +42,25 @@ copy .env.example .env
 uvicorn app.main:app --reload
 ```
 
-Set `OPENAI_API_KEY` in `backend/.env` for real OpenAI embeddings and LLM answers. Without it, the app uses a deterministic local hash embedding fallback and returns relevant chunks instead of a synthesized answer.
+Set `OPENAI_API_KEY` in `backend/.env` for OpenAI embeddings and LLM answers.
+
+You can also choose **Local Llama** in the UI for a free/offline mode. Local Llama uses deterministic local hash embeddings for retrieval and calls an Ollama-compatible local server for answers:
+
+```bash
+ollama pull llama3.1
+ollama serve
+```
+
+Optional backend environment variables:
+
+```text
+OPENAI_EMBEDDING_MODEL=text-embedding-3-small
+OPENAI_CHAT_MODEL=gpt-4o-mini
+OLLAMA_BASE_URL=http://localhost:11434
+LLAMA_CHAT_MODEL=llama3.1
+```
+
+If OpenAI is not configured, OpenAI mode falls back to local hash embeddings and returns relevant chunks instead of a synthesized answer. If Local Llama is selected but Ollama is not running, the app also returns the relevant chunks with setup guidance.
 
 Backend runs at:
 
@@ -80,7 +98,8 @@ POST /repos/index
 Content-Type: application/json
 
 {
-  "repo_url": "https://github.com/user/project"
+  "repo_url": "https://github.com/user/project",
+  "ai_provider": "openai"
 }
 ```
 
@@ -90,6 +109,7 @@ Response:
 {
   "repo_id": "abc123",
   "repo_url": "https://github.com/user/project",
+  "ai_provider": "openai",
   "files_indexed": 42,
   "chunks_indexed": 128,
   "status": "indexed"
@@ -105,6 +125,7 @@ Content-Type: application/json
 {
   "repo_id": "abc123",
   "question": "Where is authentication handled?",
+  "ai_provider": "openai",
   "top_k": 6
 }
 ```

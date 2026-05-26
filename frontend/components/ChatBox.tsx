@@ -2,11 +2,12 @@
 
 import { Loader2, SendHorizontal } from "lucide-react";
 import { FormEvent, useState } from "react";
+import type { AiProvider } from "@/app/page";
 import { ChatMessage, Message } from "./Message";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
 
-export function ChatBox({ repoId }: { repoId: string }) {
+export function ChatBox({ aiProvider, repoId }: { aiProvider: AiProvider; repoId: string }) {
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: "assistant",
@@ -29,7 +30,7 @@ export function ChatBox({ repoId }: { repoId: string }) {
       const response = await fetch(`${API_BASE_URL}/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ repo_id: repoId, question: userMessage.content }),
+        body: JSON.stringify({ repo_id: repoId, question: userMessage.content, ai_provider: aiProvider }),
       });
 
       if (!response.ok) {
@@ -65,7 +66,7 @@ export function ChatBox({ repoId }: { repoId: string }) {
           {isAsking && (
             <div className="flex items-center gap-2 text-sm text-slate-500">
               <Loader2 className="animate-spin" size={16} aria-hidden />
-              Searching indexed code...
+              Searching indexed code with {aiProvider === "llama" ? "Local Llama" : "OpenAI"}...
             </div>
           )}
         </div>

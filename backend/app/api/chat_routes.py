@@ -13,10 +13,10 @@ def chat(payload: ChatRequest) -> ChatResponse:
     if not payload.question.strip():
         raise HTTPException(status_code=400, detail="Question is required.")
 
-    sources = CodeRetriever().retrieve(
+    sources = CodeRetriever(provider=payload.ai_provider).retrieve(
         repo_id=payload.repo_id,
         question=payload.question,
         top_k=payload.top_k,
     )
-    answer = AnswerGenerator().answer(payload.question, sources)
+    answer = AnswerGenerator(provider=payload.ai_provider).answer(payload.question, sources)
     return ChatResponse(answer=answer, sources=sources)

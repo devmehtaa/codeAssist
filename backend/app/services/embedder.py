@@ -4,16 +4,19 @@ import os
 
 from langchain_openai import OpenAIEmbeddings
 
+from app.models.schemas import AiProvider
+
 
 EMBEDDING_DIMENSIONS = 1536
 
 
 class EmbeddingService:
-    def __init__(self) -> None:
+    def __init__(self, provider: AiProvider = "openai") -> None:
+        self.provider = provider
         self._openai_key = os.getenv("OPENAI_API_KEY")
         self._openai_embeddings = (
             OpenAIEmbeddings(model=os.getenv("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small"))
-            if self._openai_key
+            if provider == "openai" and self._openai_key
             else None
         )
 

@@ -3,6 +3,7 @@ from uuid import uuid4
 
 import chromadb
 
+from app.models.schemas import AiProvider
 from app.services.chunker import CodeChunk
 from app.services.embedder import EmbeddingService
 
@@ -12,14 +13,18 @@ COLLECTION_NAME = "code_chunks"
 
 
 class VectorStore:
-    def __init__(self, embedding_service: EmbeddingService | None = None) -> None:
+    def __init__(
+        self,
+        embedding_service: EmbeddingService | None = None,
+        provider: AiProvider = "openai",
+    ) -> None:
         CHROMA_PATH.mkdir(parents=True, exist_ok=True)
         self.client = chromadb.PersistentClient(path=str(CHROMA_PATH))
         self.collection = self.client.get_or_create_collection(
             name=COLLECTION_NAME,
             metadata={"hnsw:space": "cosine"},
         )
-        self.embedding_service = embedding_service or EmbeddingService()
+        self.embedding_service = embedding_service or EmbeddingService(provider=provider)
 
     def replace_repo_chunks(self, repo_id: str, chunks: list[CodeChunk]) -> None:
         self.delete_repo(repo_id)

@@ -1,13 +1,20 @@
+from typing import Literal
+
 from pydantic import BaseModel, HttpUrl
+
+
+AiProvider = Literal["openai", "llama"]
 
 
 class RepoIndexRequest(BaseModel):
     repo_url: HttpUrl
+    ai_provider: AiProvider = "openai"
 
 
 class RepoIndexResponse(BaseModel):
     repo_id: str
     repo_url: str
+    ai_provider: AiProvider
     files_indexed: int
     chunks_indexed: int
     status: str
@@ -16,6 +23,7 @@ class RepoIndexResponse(BaseModel):
 class ChatRequest(BaseModel):
     repo_id: str
     question: str
+    ai_provider: AiProvider = "openai"
     top_k: int = 6
 
 

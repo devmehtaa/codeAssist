@@ -4,8 +4,16 @@ import { useState } from "react";
 import { ChatBox } from "@/components/ChatBox";
 import { RepoInput } from "@/components/RepoInput";
 
+export type AiProvider = "openai" | "llama";
+
 export default function Home() {
   const [repoId, setRepoId] = useState("");
+  const [aiProvider, setAiProvider] = useState<AiProvider>("openai");
+
+  function handleProviderChange(provider: AiProvider) {
+    setAiProvider(provider);
+    setRepoId("");
+  }
 
   return (
     <main className="flex h-screen flex-col bg-[#eef1f5]">
@@ -20,8 +28,8 @@ export default function Home() {
           </div>
         </div>
       </header>
-      <RepoInput onIndexed={setRepoId} />
-      <ChatBox repoId={repoId} />
+      <RepoInput aiProvider={aiProvider} onAiProviderChange={handleProviderChange} onIndexed={setRepoId} />
+      <ChatBox aiProvider={aiProvider} repoId={repoId} />
     </main>
   );
 }

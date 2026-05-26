@@ -2,6 +2,18 @@
 
 FastAPI service for cloning repositories, chunking code, embedding chunks, storing vectors in ChromaDB, retrieving relevant chunks, and generating answers.
 
+The API supports two AI providers:
+
+- `openai`: OpenAI embeddings and chat when `OPENAI_API_KEY` is set.
+- `llama`: free/offline mode with local hash embeddings and an Ollama-compatible Llama chat model at `OLLAMA_BASE_URL`.
+
+For local Llama answers, install Ollama and run:
+
+```bash
+ollama pull llama3.1
+ollama serve
+```
+
 Run from this folder:
 
 ```bash
