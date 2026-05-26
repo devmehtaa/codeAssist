@@ -1,0 +1,29 @@
+import hashlib
+import shutil
+from pathlib import Path
+from urllib.parse import urlparse
+
+from git import Repo
+
+
+CLONE_ROOT = Path("storage/repos")
+
+
+def repo_id_for_url(repo_url: str) -> str:
+    return hashlib.sha1(repo_url.encode("utf-8")).hexdigest()[:12]
+
+
+def clone_repository(repo_url: str) -> tuple[str, Path]:
+    repo_id = repo_id_for_url(repo_url)
+    target_path = CLONE_ROOT / repo_id
+    if target_path.exists():
+        shutil.rmtree(target_path)
+
+    CLONE_ROOT.mkdir(parents=True, exist_ok=True)
+    Repo.clone_from(repo_url, target_path, depth=1)
+    return repo_id, target_path
+
+
+def repo_name_from_url(repo_url: str) -> str:
+    parsed = urlparse(repo_url)
+    return Path(parsed.path).stem or "repository"
