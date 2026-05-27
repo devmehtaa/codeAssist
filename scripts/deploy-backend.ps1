@@ -3,7 +3,6 @@ param(
   [string]$Region = "us-east-1",
   [Parameter(Mandatory = $true)]
   [string]$DatabaseUrl,
-  [string]$OpenAiApiKey = "",
   [string]$AllowedOrigins = "http://localhost:3000",
   [string]$FrontendBucketName = "",
   [string]$LambdaSubnetIds = "",
