@@ -2,6 +2,43 @@
 
 A GitHub repository understanding assistant. Paste a repo URL, index the source files, then ask questions like "Where is authentication handled?" or "Explain the payment flow." The backend retrieves relevant chunks and answers with file references.
 
+## Live deployment:
+
+- App: https://d1femwt9slkevk.cloudfront.net/
+- Short URL: https://shorturl.at/t59If
+
+## Architecture 
+```mermaid
+flowchart LR
+    User[User Browser] --> CF[CloudFront CDN]
+    CF --> S3[S3 Static Frontend]
+
+    User --> APIGW[API Gateway HTTP API]
+
+    APIGW --> ApiLambda[FastAPI Lambda]
+
+    ApiLambda --> Chat[Chat Endpoint]
+    ApiLambda --> RepoIndex[Repository Index Endpoint]
+    ApiLambda --> JobStatus[Job Status Endpoint]
+
+    RepoIndex --> Queue[(SQS Index Queue)]
+    Queue --> IndexerLambda[Indexer Lambda Worker]
+    Queue --> DLQ[(SQS Dead Letter Queue)]
+
+    IndexerLambda --> GitHub[GitHub Repository]
+    IndexerLambda --> OpenAI[OpenAI Embeddings API]
+    IndexerLambda --> DB[(RDS PostgreSQL + pgvector)]
+
+    Chat --> DB
+    Chat --> OpenAIChat[OpenAI Chat API]
+    JobStatus --> DB
+
+    DB --> Chat
+    OpenAIChat --> Answer[Semantic Codebase Answers<br/>+ File Citations]
+    Chat --> Answer
+    Answer --> User
+```
+
 ## Stack
 
 - Frontend: Next.js, Tailwind CSS
@@ -122,11 +159,6 @@ Backend: API Gateway HTTP API + Lambda
 Indexing: SQS + Lambda worker
 Database: RDS PostgreSQL + pgvector
 ```
-
-Live deployment:
-
-- App: https://d1femwt9slkevk.cloudfront.net/
-- Short URL: https://shorturl.at/t59If
 
 Serverless deployment files:
 
