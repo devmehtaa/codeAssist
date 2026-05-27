@@ -123,6 +123,11 @@ Indexing: SQS + Lambda worker
 Database: RDS PostgreSQL + pgvector
 ```
 
+Live deployment:
+
+- App: https://d1femwt9slkevk.cloudfront.net/
+- Short URL: https://shorturl.at/t59If
+
 Serverless deployment files:
 
 - `infra/serverless/template.yaml`
@@ -139,7 +144,7 @@ High-level deploy flow:
 .\scripts\deploy-backend.ps1 `
   -DatabaseUrl "postgresql://USER:PASSWORD@HOST:5432/DBNAME" `
   -OpenAiApiKey "sk-..." `
-  -AllowedOrigins "http://localhost:3000"
+  -AllowedOrigins "https://d1femwt9slkevk.cloudfront.net"
 ```
 
 Then deploy the static frontend:
