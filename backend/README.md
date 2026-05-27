@@ -14,6 +14,8 @@ ollama pull llama3.1
 ollama serve
 ```
 
+If local answers time out on slower machines, set `OLLAMA_TIMEOUT_SECONDS=300` or use a smaller model such as `llama3.2:1b`.
+
 Run from this folder:
 
 ```bash

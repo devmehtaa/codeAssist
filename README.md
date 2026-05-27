@@ -57,7 +57,8 @@ Optional backend environment variables:
 OPENAI_EMBEDDING_MODEL=text-embedding-3-small
 OPENAI_CHAT_MODEL=gpt-4o-mini
 OLLAMA_BASE_URL=http://localhost:11434
-LLAMA_CHAT_MODEL=llama3.1
+LLAMA_CHAT_MODEL=llama3.1 or llama3.2:1b
+OLLAMA_TIMEOUT_SECONDS=300
 ```
 
 If OpenAI is not configured, OpenAI mode falls back to local hash embeddings and returns relevant chunks instead of a synthesized answer. If Local Llama is selected but Ollama is not running, the app also returns the relevant chunks with setup guidance.

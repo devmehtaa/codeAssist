@@ -25,6 +25,7 @@ class AnswerGenerator:
         )
         self._ollama_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
         self._llama_model = os.getenv("LLAMA_CHAT_MODEL", "llama3.1")
+        self._ollama_timeout = int(os.getenv("OLLAMA_TIMEOUT_SECONDS", "300"))
 
     def answer(self, question: str, sources: list[SourceChunk]) -> str:
         if not sources:
@@ -77,7 +78,7 @@ class AnswerGenerator:
         )
 
         try:
-            with urlopen(request, timeout=120) as response:
+            with urlopen(request, timeout=self._ollama_timeout) as response:
                 data = json.loads(response.read().decode("utf-8"))
         except (OSError, URLError, TimeoutError, json.JSONDecodeError):
             return (
