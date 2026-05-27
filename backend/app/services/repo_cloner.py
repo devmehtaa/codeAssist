@@ -7,8 +7,9 @@ from urllib.parse import urlparse
 
 from git import Repo
 
+from app.core.settings import REPO_STORAGE_DIR
 
-CLONE_ROOT = Path("storage/repos")
+CLONE_ROOT = REPO_STORAGE_DIR
 
 
 def repo_id_for_url(repo_url: str) -> str:

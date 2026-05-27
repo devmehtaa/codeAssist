@@ -7,7 +7,7 @@ A GitHub repository understanding assistant. Paste a repo URL, index the source 
 - Frontend: Next.js, Tailwind CSS
 - Backend: FastAPI
 - RAG: LangChain, OpenAI
-- Vector store: ChromaDB for the MVP
+- Vector store: PostgreSQL + pgvector
 - Repository processing: GitPython
 
 ## Project Layout
@@ -32,6 +32,12 @@ codebase-assistant/
 ```
 
 ## Backend Setup
+
+Start Postgres with pgvector first:
+
+```bash
+docker compose up -d postgres
+```
 
 ```bash
 cd backend
@@ -59,6 +65,8 @@ OPENAI_CHAT_MODEL=gpt-4o-mini
 OLLAMA_BASE_URL=http://localhost:11434
 LLAMA_CHAT_MODEL=llama3.1 or llama3.2:1b
 OLLAMA_TIMEOUT_SECONDS=300
+DATABASE_URL=postgresql://codeassist:codeassist@localhost:5432/codeassist
+STORAGE_DIR=storage
 ```
 
 If OpenAI is not configured, OpenAI mode falls back to local hash embeddings and returns relevant chunks instead of a synthesized answer. If Local Llama is selected but Ollama is not running, the app also returns the relevant chunks with setup guidance.
@@ -89,6 +97,20 @@ Frontend runs at:
 ```text
 http://localhost:3000
 ```
+
+## Docker Compose
+
+Run the full app with PostgreSQL/pgvector:
+
+```bash
+docker compose up --build
+```
+
+Services:
+
+- Frontend: `http://localhost:3000`
+- Backend: `http://localhost:8000`
+- Postgres/pgvector: `localhost:5432`
 
 ## API
 
@@ -158,7 +180,6 @@ Chunk metadata:
 
 ## Notes
 
-- ChromaDB is used for the MVP because it is quick to run locally.
-- The vector database is persisted under `backend/storage/chroma`.
-- Cloned repositories are stored under `backend/storage/repos`.
-- Tree-sitter and pgvector are natural next steps once the MVP behavior is proven.
+- PostgreSQL with pgvector stores repos, files, chunks, metadata, and vectors.
+- Cloned repositories are stored under `STORAGE_DIR/repos`.
+- Tree-sitter chunking, background jobs, private repo auth, evals, and CI/CD deployment are natural next steps.

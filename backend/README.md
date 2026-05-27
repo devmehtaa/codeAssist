@@ -1,6 +1,6 @@
 # Backend
 
-FastAPI service for cloning repositories, chunking code, embedding chunks, storing vectors in ChromaDB, retrieving relevant chunks, and generating answers.
+FastAPI service for cloning repositories, chunking code, embedding chunks, storing vectors in PostgreSQL/pgvector, retrieving relevant chunks, and generating answers.
 
 The API supports two AI providers:
 
@@ -19,6 +19,7 @@ If local answers time out on slower machines, set `OLLAMA_TIMEOUT_SECONDS=300` o
 Run from this folder:
 
 ```bash
+docker compose up -d postgres
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt

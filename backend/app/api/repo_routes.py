@@ -20,6 +20,7 @@ def index_repository(payload: RepoIndexRequest) -> RepoIndexResponse:
         chunks = chunk_files(repo_id, files)
         VectorStore(embedding_service=EmbeddingService(provider=payload.ai_provider)).replace_repo_chunks(
             repo_id,
+            repo_url,
             chunks,
         )
     except Exception as exc:
