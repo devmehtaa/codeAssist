@@ -12,6 +12,18 @@ type RepoInputProps = {
 };
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
+const POLL_INTERVAL_MS = 2000;
+
+type IndexJob = {
+  job_id: string;
+  repo_id: string;
+  status: "queued" | "running" | "indexed" | "failed";
+  progress: number;
+  files_indexed: number;
+  chunks_indexed: number;
+  failed_files: number;
+  error?: string | null;
+};
 
 export function RepoInput({ aiProvider, onAiProviderChange, onIndexed }: RepoInputProps) {
   const [repoUrl, setRepoUrl] = useState("");
@@ -46,12 +58,39 @@ export function RepoInput({ aiProvider, onAiProviderChange, onIndexed }: RepoInp
 
       const data = await response.json();
       setRepoId(data.repo_id);
-      onIndexed(data.repo_id);
-      setStatus(`Indexed ${data.files_indexed} files and ${data.chunks_indexed} chunks with ${labelForProvider(aiProvider)}.`);
+      setStatus(`Queued indexing job ${data.job_id}.`);
+      await pollIndexJob(data.job_id);
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "Indexing failed.");
     } finally {
       setIsIndexing(false);
+    }
+  }
+
+  async function pollIndexJob(jobId: string) {
+    while (true) {
+      await wait(POLL_INTERVAL_MS);
+      const response = await fetch(`${API_BASE_URL}/repos/jobs/${jobId}`);
+      if (!response.ok) {
+        throw new Error("Could not read indexing job status.");
+      }
+
+      const job = (await response.json()) as IndexJob;
+      setRepoId(job.repo_id);
+
+      if (job.status === "failed") {
+        throw new Error(job.error ?? "Indexing failed.");
+      }
+
+      if (job.status === "indexed") {
+        onIndexed(job.repo_id);
+        setStatus(
+          `Indexed ${job.files_indexed} files and ${job.chunks_indexed} chunks with ${labelForProvider(aiProvider)}.`,
+        );
+        return;
+      }
+
+      setStatus(`Indexing repository... ${job.progress}% (${job.files_indexed} files, ${job.chunks_indexed} chunks)`);
     }
   }
 
@@ -143,4 +182,8 @@ function ProviderButton({
 
 function labelForProvider(provider: AiProvider) {
   return provider === "llama" ? "Local Llama" : "OpenAI";
+}
+
+function wait(milliseconds: number) {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }

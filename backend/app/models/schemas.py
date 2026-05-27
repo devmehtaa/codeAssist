@@ -4,6 +4,7 @@ from pydantic import BaseModel, HttpUrl
 
 
 AiProvider = Literal["openai", "llama"]
+IndexJobStatus = Literal["queued", "running", "indexed", "failed"]
 
 
 class RepoIndexRequest(BaseModel):
@@ -12,12 +13,26 @@ class RepoIndexRequest(BaseModel):
 
 
 class RepoIndexResponse(BaseModel):
+    job_id: str
     repo_id: str
     repo_url: str
     ai_provider: AiProvider
     files_indexed: int
     chunks_indexed: int
     status: str
+
+
+class IndexJobResponse(BaseModel):
+    job_id: str
+    repo_id: str
+    repo_url: str
+    ai_provider: AiProvider
+    status: IndexJobStatus
+    progress: int
+    files_indexed: int
+    chunks_indexed: int
+    failed_files: int
+    error: str | None = None
 
 
 class ChatRequest(BaseModel):

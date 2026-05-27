@@ -112,6 +112,47 @@ Services:
 - Backend: `http://localhost:8000`
 - Postgres/pgvector: `localhost:5432`
 
+## Serverless AWS Deployment
+
+The project is also configured for this AWS stack:
+
+```text
+Frontend: S3 + CloudFront
+Backend: API Gateway HTTP API + Lambda
+Indexing: SQS + Lambda worker
+Database: RDS PostgreSQL + pgvector
+```
+
+Serverless deployment files:
+
+- `infra/serverless/template.yaml`
+- `backend/Dockerfile.lambda`
+- `backend/app/lambda_handler.py`
+- `backend/app/workers/index_repo.py`
+- `scripts/deploy-backend.ps1`
+- `scripts/deploy-frontend.ps1`
+- `docs/serverless-aws.md`
+
+High-level deploy flow:
+
+```powershell
+.\scripts\deploy-backend.ps1 `
+  -DatabaseUrl "postgresql://USER:PASSWORD@HOST:5432/DBNAME" `
+  -OpenAiApiKey "sk-..." `
+  -AllowedOrigins "http://localhost:3000"
+```
+
+Then deploy the static frontend:
+
+```powershell
+.\scripts\deploy-frontend.ps1 `
+  -BucketName "FRONTEND_BUCKET_OUTPUT" `
+  -DistributionId "CLOUDFRONT_DISTRIBUTION_ID_OUTPUT" `
+  -ApiBaseUrl "API_URL_OUTPUT"
+```
+
+See `docs/serverless-aws.md` for the full process.
+
 ## API
 
 ### Index a repository

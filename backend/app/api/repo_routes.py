@@ -1,36 +1,54 @@
-from fastapi import APIRouter, HTTPException
+import json
 
-from app.db.vector_store import VectorStore
-from app.models.schemas import RepoIndexRequest, RepoIndexResponse
-from app.services.chunker import chunk_files
-from app.services.embedder import EmbeddingService
-from app.services.file_loader import load_repository_files
-from app.services.repo_cloner import clone_repository
+import boto3
+from fastapi import APIRouter, BackgroundTasks, HTTPException
+
+from app.core.settings import INDEX_QUEUE_URL
+from app.db.index_jobs import IndexJobStore
+from app.models.schemas import IndexJobResponse, RepoIndexRequest, RepoIndexResponse
+from app.services.repo_cloner import repo_id_for_url
+from app.workers.index_repo import process_index_job
 
 
 router = APIRouter(prefix="/repos", tags=["repositories"])
 
 
 @router.post("/index", response_model=RepoIndexResponse)
-def index_repository(payload: RepoIndexRequest) -> RepoIndexResponse:
+def index_repository(payload: RepoIndexRequest, background_tasks: BackgroundTasks) -> RepoIndexResponse:
     repo_url = str(payload.repo_url)
     try:
-        repo_id, repo_path = clone_repository(repo_url)
-        files = load_repository_files(repo_path)
-        chunks = chunk_files(repo_id, files)
-        VectorStore(embedding_service=EmbeddingService(provider=payload.ai_provider)).replace_repo_chunks(
-            repo_id,
-            repo_url,
-            chunks,
-        )
+        repo_id = repo_id_for_url(repo_url)
+        job = IndexJobStore().create_job(repo_id, repo_url, payload.ai_provider)
+        message = {
+            "job_id": job.job_id,
+            "repo_id": repo_id,
+            "repo_url": repo_url,
+            "ai_provider": payload.ai_provider,
+        }
+        if INDEX_QUEUE_URL:
+            boto3.client("sqs").send_message(
+                QueueUrl=INDEX_QUEUE_URL,
+                MessageBody=json.dumps(message),
+            )
+        else:
+            background_tasks.add_task(process_index_job, job.job_id, repo_url, payload.ai_provider)
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Failed to index repository: {exc}") from exc
+        raise HTTPException(status_code=500, detail=f"Failed to queue repository indexing: {exc}") from exc
 
     return RepoIndexResponse(
+        job_id=job.job_id,
         repo_id=repo_id,
         repo_url=repo_url,
         ai_provider=payload.ai_provider,
-        files_indexed=len(files),
-        chunks_indexed=len(chunks),
-        status="indexed",
+        files_indexed=0,
+        chunks_indexed=0,
+        status="queued",
     )
+
+
+@router.get("/jobs/{job_id}", response_model=IndexJobResponse)
+def get_index_job(job_id: str) -> IndexJobResponse:
+    job = IndexJobStore().get_job(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Indexing job not found.")
+    return job

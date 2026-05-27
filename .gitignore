@@ -21,6 +21,7 @@ pnpm-debug.log*
 
 # Local app storage
 backend/storage/
+.aws-sam/
 
 # OS/editor
 .DS_Store

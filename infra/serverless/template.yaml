@@ -1,0 +1,224 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Serverless Codebase Assistant with S3, CloudFront, API Gateway, Lambda, and RDS Postgres/pgvector.
+
+Parameters:
+  DatabaseUrl:
+    Type: String
+    NoEcho: true
+    Description: PostgreSQL connection string for RDS with pgvector enabled.
+  OpenAiApiKey:
+    Type: String
+    NoEcho: true
+    Default: ""
+    Description: Optional OpenAI API key.
+  AllowedOrigins:
+    Type: String
+    Default: http://localhost:3000
+    Description: Comma-separated CORS origins. Set this to the CloudFront URL/custom domain after deploy.
+  FrontendBucketName:
+    Type: String
+    Default: ""
+    Description: Optional globally unique S3 bucket name. Leave blank to let CloudFormation name it.
+  LambdaSubnetIds:
+    Type: String
+    Default: ""
+    Description: Optional comma-separated private subnet IDs for Lambda VPC access to RDS.
+  LambdaSecurityGroupIds:
+    Type: String
+    Default: ""
+    Description: Optional comma-separated security group IDs for Lambda VPC access to RDS.
+
+Conditions:
+  HasFrontendBucketName: !Not [!Equals [!Ref FrontendBucketName, ""]]
+  HasVpcConfig: !And
+    - !Not [!Equals [!Ref LambdaSubnetIds, ""]]
+    - !Not [!Equals [!Ref LambdaSecurityGroupIds, ""]]
+
+Globals:
+  Function:
+    Timeout: 30
+    MemorySize: 1024
+    Architectures:
+      - x86_64
+    Environment:
+      Variables:
+        DATABASE_URL: !Ref DatabaseUrl
+        OPENAI_API_KEY: !Ref OpenAiApiKey
+        STORAGE_DIR: /tmp/codeassist
+        ALLOWED_ORIGINS: !Ref AllowedOrigins
+        OLLAMA_TIMEOUT_SECONDS: "300"
+
+Resources:
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowCredentials: false
+        AllowHeaders:
+          - "*"
+        AllowMethods:
+          - "*"
+        AllowOrigins:
+          - "*"
+
+  BackendFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      Environment:
+        Variables:
+          INDEX_QUEUE_URL: !Ref IndexQueue
+      VpcConfig: !If
+        - HasVpcConfig
+        - SubnetIds: !Split [",", !Ref LambdaSubnetIds]
+          SecurityGroupIds: !Split [",", !Ref LambdaSecurityGroupIds]
+        - !Ref AWS::NoValue
+      Policies:
+        - SQSSendMessagePolicy:
+            QueueName: !GetAtt IndexQueue.QueueName
+      Events:
+        Proxy:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /{proxy+}
+            Method: ANY
+        Root:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /
+            Method: ANY
+    Metadata:
+      DockerContext: ../../backend
+      Dockerfile: Dockerfile.lambda
+
+  IndexQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      VisibilityTimeout: 960
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt IndexDeadLetterQueue.Arn
+        maxReceiveCount: 3
+
+  IndexDeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600
+
+  IndexerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      Timeout: 900
+      MemorySize: 3008
+      VpcConfig: !If
+        - HasVpcConfig
+        - SubnetIds: !Split [",", !Ref LambdaSubnetIds]
+          SecurityGroupIds: !Split [",", !Ref LambdaSecurityGroupIds]
+        - !Ref AWS::NoValue
+      Policies:
+        - SQSPollerPolicy:
+            QueueName: !GetAtt IndexQueue.QueueName
+      Events:
+        IndexQueueEvent:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt IndexQueue.Arn
+            BatchSize: 1
+            FunctionResponseTypes:
+              - ReportBatchItemFailures
+      ImageConfig:
+        Command:
+          - app.workers.index_repo.handler
+    Metadata:
+      DockerContext: ../../backend
+      Dockerfile: Dockerfile.lambda
+
+  FrontendBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !If
+        - HasFrontendBucketName
+        - !Ref FrontendBucketName
+        - !Ref AWS::NoValue
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  FrontendOriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub "${AWS::StackName}-frontend-oac"
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  FrontendDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        DefaultRootObject: index.html
+        CustomErrorResponses:
+          - ErrorCode: 403
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+          - ErrorCode: 404
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+        DefaultCacheBehavior:
+          AllowedMethods:
+            - GET
+            - HEAD
+          CachedMethods:
+            - GET
+            - HEAD
+          Compress: true
+          TargetOriginId: frontend-s3-origin
+          ViewerProtocolPolicy: redirect-to-https
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+        Origins:
+          - Id: frontend-s3-origin
+            DomainName: !GetAtt FrontendBucket.RegionalDomainName
+            S3OriginConfig:
+              OriginAccessIdentity: ""
+            OriginAccessControlId: !Ref FrontendOriginAccessControl
+
+  FrontendBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref FrontendBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowCloudFrontRead
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub "${FrontendBucket.Arn}/*"
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${FrontendDistribution}"
+
+Outputs:
+  ApiUrl:
+    Description: API Gateway URL for the FastAPI Lambda backend.
+    Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  FrontendBucket:
+    Description: S3 bucket for static frontend files.
+    Value: !Ref FrontendBucket
+  CloudFrontDistributionId:
+    Description: CloudFront distribution ID.
+    Value: !Ref FrontendDistribution
+  CloudFrontUrl:
+    Description: CloudFront URL for the frontend.
+    Value: !Sub "https://${FrontendDistribution.DomainName}"
+  IndexQueueUrl:
+    Description: SQS queue URL used by the API to enqueue indexing jobs.
+    Value: !Ref IndexQueue
