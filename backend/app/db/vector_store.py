@@ -87,6 +87,27 @@ class VectorStore:
             with conn.cursor() as cursor:
                 cursor.execute("DELETE FROM repos WHERE id = %s", (repo_id,))
 
+    def list_repos(self) -> list[dict]:
+        with connect(DATABASE_URL, row_factory=dict_row) as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT
+                        repos.id,
+                        repos.url,
+                        repos.created_at,
+                        repos.updated_at,
+                        count(DISTINCT files.id) AS file_count,
+                        count(chunks.id) AS chunk_count
+                    FROM repos
+                    LEFT JOIN files ON files.repo_id = repos.id
+                    LEFT JOIN chunks ON chunks.repo_id = repos.id
+                    GROUP BY repos.id, repos.url, repos.created_at, repos.updated_at
+                    ORDER BY repos.updated_at DESC
+                    """
+                )
+                return [dict(row) for row in cursor.fetchall()]
+
     def search(self, repo_id: str, question: str, top_k: int = 6) -> list[dict]:
         query_embedding = self.embedding_service.embed_query(question)
         with connect(DATABASE_URL, row_factory=dict_row) as conn:

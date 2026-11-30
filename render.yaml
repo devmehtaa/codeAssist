@@ -1,0 +1,42 @@
+services:
+  - type: web
+    name: codeassist-api-devmehtaa
+    runtime: docker
+    region: ohio
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    dockerCommand: uvicorn app.main:app --host 0.0.0.0 --port 10000
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: codeassist-db-devmehtaa
+          property: connectionString
+      - key: AGENT_API_KEY
+        generateValue: true
+      - key: ALLOWED_ORIGINS
+        value: https://codeassist-web-devmehtaa.onrender.com
+      - key: STORAGE_DIR
+        value: /tmp/codeassist
+
+  - type: web
+    name: codeassist-web-devmehtaa
+    runtime: docker
+    region: ohio
+    plan: free
+    dockerfilePath: ./frontend/Dockerfile
+    dockerContext: ./frontend
+    healthCheckPath: /
+    envVars:
+      - key: NEXT_PUBLIC_API_BASE_URL
+        value: https://codeassist-api-devmehtaa.onrender.com
+
+databases:
+  - name: codeassist-db-devmehtaa
+    plan: free
+    region: ohio
+    databaseName: codeassist
+    user: codeassist
+    postgresMajorVersion: "16"
+    ipAllowList: []

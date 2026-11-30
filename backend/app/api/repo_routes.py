@@ -5,12 +5,18 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException
 
 from app.core.settings import INDEX_QUEUE_URL
 from app.db.index_jobs import IndexJobStore
-from app.models.schemas import IndexJobResponse, RepoIndexRequest, RepoIndexResponse
+from app.db.vector_store import VectorStore
+from app.models.schemas import IndexedRepoResponse, IndexJobResponse, RepoIndexRequest, RepoIndexResponse
 from app.services.repo_cloner import repo_id_for_url
 from app.workers.index_repo import process_index_job
 
 
 router = APIRouter(prefix="/repos", tags=["repositories"])
+
+
+@router.get("", response_model=list[IndexedRepoResponse])
+def list_indexed_repositories() -> list[IndexedRepoResponse]:
+    return [IndexedRepoResponse(**row) for row in VectorStore().list_repos()]
 
 
 @router.post("/index", response_model=RepoIndexResponse)

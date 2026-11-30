@@ -24,7 +24,7 @@ export default function Home() {
             <p className="mt-1 text-sm text-slate-300">Repository-aware answers with file citations</p>
           </div>
           <div className="hidden rounded-md bg-white/10 px-3 py-2 text-xs text-slate-200 md:block">
-            FastAPI + ChromaDB + LangChain
+            FastAPI + PostgreSQL/pgvector + LangChain
           </div>
         </div>
       </header>

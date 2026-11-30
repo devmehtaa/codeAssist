@@ -1,263 +1,312 @@
-# Codebase Assistant
+# CodeAssist
 
-A GitHub repository understanding assistant. Paste a repo URL, index the source files, then ask questions like "Where is authentication handled?" or "Explain the payment flow." The backend retrieves relevant chunks and answers with file references.
+CodeAssist is an AI Engineering Ops platform with two connected workflows:
 
-## Live deployment:
+- **Source Mode** indexes GitHub repositories, stores code chunks in PostgreSQL + pgvector, and answers codebase questions with file citations.
+- **Runtime Mode** runs a lightweight Docker agent, ingests container telemetry, detects incidents, performs root-cause analysis, maps services back to source repos, and supports policy-gated remediation.
+
+Live demo links:
 
 - App: https://d1femwt9slkevk.cloudfront.net/
 - Short URL: https://shorturl.at/t59If
 
-## Architecture 
+## Features
+
+- Repository indexing for public GitHub repos.
+- Code Q&A using OpenAI or local Llama/Ollama fallback.
+- Docker agent registration, heartbeat, container snapshots, logs, and metrics ingestion.
+- Rule-based incident detection for exited/restarting containers, restart spikes, repeated errors, and high CPU.
+- Root-cause reports that combine runtime logs, metrics, container snapshots, and mapped source code chunks.
+- Service-to-repo mapping from Runtime Mode back to indexed Source Mode repos.
+- Manual remediation through agent-executed `restart_container` actions.
+- Policy-gated auto-correction with safe defaults and full audit logging.
+- Serverless AWS assets for S3 + CloudFront, API Gateway + Lambda, SQS, and RDS Postgres + pgvector.
+
+## Architecture
+
 ```mermaid
 flowchart LR
-    User[User Browser] --> CF[CloudFront CDN]
-    CF --> S3[S3 Static Frontend]
+    User["User Browser"] --> Frontend["Next.js Frontend"]
+    Frontend --> API["FastAPI Backend"]
 
-    User --> APIGW[API Gateway HTTP API]
+    subgraph Source["Source Mode"]
+        API --> RepoIndex["Repository Indexing"]
+        RepoIndex --> GitHub["GitHub Repository"]
+        RepoIndex --> Embeddings["OpenAI or Local Hash Embeddings"]
+        Embeddings --> DB["PostgreSQL + pgvector"]
+        API --> Chat["Code Q&A"]
+        Chat --> DB
+        Chat --> LLM["OpenAI or Local Llama"]
+    end
 
-    APIGW --> ApiLambda[FastAPI Lambda]
+    subgraph Runtime["Runtime Mode"]
+        Agent["Docker Agent"] --> API
+        Agent --> Docker["Host Docker Daemon"]
+        API --> Telemetry["Telemetry Ingestion"]
+        Telemetry --> DB
+        API --> Detector["Incident Detection"]
+        Detector --> RCA["Root-Cause Analysis"]
+        RCA --> DB
+        RCA --> LLM
+        RCA --> Policy["Auto-Correction Policy"]
+        Policy --> Action["Remediation Action Queue"]
+        Action --> Agent
+        Agent --> Result["Action Result"]
+        Result --> API
+    end
 
-    ApiLambda --> Chat[Chat Endpoint]
-    ApiLambda --> RepoIndex[Repository Index Endpoint]
-    ApiLambda --> JobStatus[Job Status Endpoint]
-
-    RepoIndex --> Queue[(SQS Index Queue)]
-    Queue --> IndexerLambda[Indexer Lambda Worker]
-    Queue --> DLQ[(SQS Dead Letter Queue)]
-
-    IndexerLambda --> GitHub[GitHub Repository]
-    IndexerLambda --> OpenAI[OpenAI Embeddings API]
-    IndexerLambda --> DB[(RDS PostgreSQL + pgvector)]
-
-    Chat --> DB
-    Chat --> OpenAIChat[OpenAI Chat API]
-    JobStatus --> DB
-
-    DB --> Chat
-    OpenAIChat --> Answer[Semantic Codebase Answers<br/>+ File Citations]
-    Chat --> Answer
-    Answer --> User
+    DB --> Mapping["Service-to-Repo Mapping"]
+    Mapping --> RCA
 ```
-
-## Stack
-
-- Frontend: Next.js, Tailwind CSS
-- Backend: FastAPI
-- RAG: LangChain, OpenAI
-- Vector store: PostgreSQL + pgvector
-- Repository processing: GitPython
 
 ## Project Layout
 
 ```text
-codebase-assistant/
-├── backend/
-│   ├── app/
-│   │   ├── api/
-│   │   ├── db/
-│   │   ├── models/
-│   │   ├── services/
-│   │   └── main.py
-│   ├── .env.example
-│   └── requirements.txt
-├── frontend/
-│   ├── app/
-│   ├── components/
-│   ├── .env.example
-│   └── package.json
-└── README.md
+.
+|-- backend/          FastAPI API, stores, incident/RCA/remediation logic
+|-- frontend/         Next.js Source Mode and Runtime Mode UI
+|-- docker-agent/     Python Docker agent that runs next to Docker workloads
+|-- docs/             Deployment and API notes
+|-- infra/            AWS serverless infrastructure
+|-- scripts/          Deployment helper scripts
+`-- docker-compose.yml
 ```
 
-## Backend Setup
+## Quick Start
 
-Start Postgres with pgvector first:
+Create local env files:
 
-```bash
-docker compose up -d postgres
-```
-
-```bash
-cd backend
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
+```powershell
 copy .env.example .env
-uvicorn app.main:app --reload
+copy backend\.env.example backend\.env
+copy frontend\.env.example frontend\.env.local
+copy docker-agent\.env.example docker-agent\.env
 ```
 
-Set `OPENAI_API_KEY` in `backend/.env` for OpenAI embeddings and LLM answers.
+Run the app:
 
-You can also choose **Local Llama** in the UI for a free/offline mode. Local Llama uses deterministic local hash embeddings for retrieval and calls an Ollama-compatible local server for answers:
-
-```bash
-ollama pull llama3.1
-ollama serve
-```
-
-Optional backend environment variables:
-
-```text
-OPENAI_EMBEDDING_MODEL=text-embedding-3-small
-OPENAI_CHAT_MODEL=gpt-4o-mini
-OLLAMA_BASE_URL=http://localhost:11434
-LLAMA_CHAT_MODEL=llama3.1 or llama3.2:1b
-OLLAMA_TIMEOUT_SECONDS=300
-DATABASE_URL=postgresql://codeassist:codeassist@localhost:5432/codeassist
-STORAGE_DIR=storage
-```
-
-If OpenAI is not configured, OpenAI mode falls back to local hash embeddings and returns relevant chunks instead of a synthesized answer. If Local Llama is selected but Ollama is not running, the app also returns the relevant chunks with setup guidance.
-
-Backend runs at:
-
-```text
-http://localhost:8000
-```
-
-Health check:
-
-```bash
-curl http://localhost:8000/health
-```
-
-## Frontend Setup
-
-```bash
-cd frontend
-npm install
-copy .env.example .env.local
-npm run dev
-```
-
-Frontend runs at:
-
-```text
-http://localhost:3000
-```
-
-## Docker Compose
-
-Run the full app with PostgreSQL/pgvector:
-
-```bash
+```powershell
 docker compose up --build
 ```
 
-Services:
+Local URLs:
 
-- Frontend: `http://localhost:3000`
-- Backend: `http://localhost:8000`
-- Postgres/pgvector: `localhost:5432`
+- Frontend: http://localhost:3000
+- Backend: http://localhost:8000
+- Health check: http://localhost:8000/health
 
-## Serverless AWS Deployment
+For local development without Docker:
 
-The project is also configured for this AWS stack:
+```powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\activate
+pip install -r requirements.txt
+uvicorn app.main:app --reload
+```
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+## Environment Files
+
+Root `.env.example` is for Docker Compose. Service-specific examples live in:
+
+- `backend/.env.example`
+- `frontend/.env.example`
+- `docker-agent/.env.example`
+
+Important variables:
 
 ```text
-Frontend: S3 + CloudFront
-Backend: API Gateway HTTP API + Lambda
-Indexing: SQS + Lambda worker
-Database: RDS PostgreSQL + pgvector
+OPENAI_API_KEY=
+DATABASE_URL=postgresql://codeassist:codeassist@localhost:5432/codeassist
+AGENT_API_KEY=change-me-for-demo
+NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
 ```
 
-Serverless deployment files:
+OpenAI is optional for demos. If it is not configured, Source Mode can still use local hash embeddings and Runtime Mode will store fallback RCA reports.
 
-- `infra/serverless/template.yaml`
-- `backend/Dockerfile.lambda`
-- `backend/app/lambda_handler.py`
-- `backend/app/workers/index_repo.py`
-- `scripts/deploy-backend.ps1`
-- `scripts/deploy-frontend.ps1`
-- `docs/serverless-aws.md`
+## Docker Agent
 
-High-level deploy flow:
+The Docker agent runs in a container and mounts the host Docker socket:
 
-```powershell
-.\scripts\deploy-backend.ps1 `
-  -DatabaseUrl "postgresql://USER:PASSWORD@HOST:5432/DBNAME" `
-  -OpenAiApiKey "sk-..." `
-  -AllowedOrigins "https://d1femwt9slkevk.cloudfront.net"
+```bash
+docker build -t codeassist-docker-agent ./docker-agent
+
+docker run --rm \
+  --name codeassist-docker-agent \
+  -e AIOPS_BACKEND_URL=http://host.docker.internal:8000 \
+  -e AIOPS_API_KEY=change-me-for-demo \
+  -e AIOPS_PROJECT_ID=PROJECT_ID_FROM_DB \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  codeassist-docker-agent
 ```
 
-Then deploy the static frontend:
+On Linux, add:
 
-```powershell
-.\scripts\deploy-frontend.ps1 `
-  -BucketName "FRONTEND_BUCKET_OUTPUT" `
-  -DistributionId "CLOUDFRONT_DISTRIBUTION_ID_OUTPUT" `
-  -ApiBaseUrl "API_URL_OUTPUT"
+```bash
+--add-host=host.docker.internal:host-gateway
 ```
 
-See `docs/serverless-aws.md` for the full process.
+## Agent API Docs
 
-## API
-
-### Index a repository
+Agent requests authenticate with:
 
 ```http
-POST /repos/index
+X-Agent-API-Key: <AGENT_API_KEY>
+```
+
+### Register Agent
+
+```http
+POST /api/agents/register
 Content-Type: application/json
 
 {
-  "repo_url": "https://github.com/user/project",
-  "ai_provider": "openai"
+  "project_id": "project-1",
+  "hostname": "docker-host-1",
+  "agent_version": "0.1.0",
+  "environment": "docker"
 }
 ```
 
-Response:
-
-```json
-{
-  "repo_id": "abc123",
-  "repo_url": "https://github.com/user/project",
-  "ai_provider": "openai",
-  "files_indexed": 42,
-  "chunks_indexed": 128,
-  "status": "indexed"
-}
-```
-
-### Ask a question
+### Heartbeat
 
 ```http
-POST /chat
+POST /api/agents/heartbeat
 Content-Type: application/json
 
 {
-  "repo_id": "abc123",
-  "question": "Where is authentication handled?",
-  "ai_provider": "openai",
-  "top_k": 6
+  "agent_id": "agent-1",
+  "status": "healthy",
+  "containers_seen": 5,
+  "timestamp": "2026-06-14T12:00:00Z"
 }
 ```
 
-Response includes an answer and source chunks with file path, language, line range, content, and score.
+### Telemetry
 
-## Indexing Behavior
-
-The loader ignores heavy or generated folders such as `.git`, `node_modules`, `venv`, `dist`, `build`, `__pycache__`, `.next`, and `coverage`.
-
-Indexed extensions:
-
-```text
-.py .js .ts .tsx .jsx .java .cpp .c .go .rs .md .yaml .yml .json .sql
+```http
+POST /api/telemetry/containers
+POST /api/telemetry/logs
+POST /api/telemetry/metrics
 ```
 
-Chunk metadata:
+Telemetry payloads include `project_id`, `agent_id`, a request timestamp, and container/log/metric batches.
+
+### Remediation Polling
+
+```http
+GET /api/agents/actions?agent_id=agent-1
+```
+
+Returns pending actions claimed by the agent. Supported action:
 
 ```json
 {
-  "repo_id": "abc123",
-  "file_path": "src/auth/login.py",
-  "language": "python",
-  "start_line": 10,
-  "end_line": 45,
-  "content": "def login_user(...): ..."
+  "action_type": "restart_container",
+  "payload": {
+    "container_id": "..."
+  }
 }
 ```
 
-## Notes
+### Remediation Result
 
-- PostgreSQL with pgvector stores repos, files, chunks, metadata, and vectors.
-- Cloned repositories are stored under `STORAGE_DIR/repos`.
-- Tree-sitter chunking, background jobs, private repo auth, evals, and CI/CD deployment are natural next steps.
+```http
+POST /api/remediation/actions/{action_id}/result
+Content-Type: application/json
+
+{
+  "agent_id": "agent-1",
+  "status": "succeeded",
+  "result": "Restarted container api."
+}
+```
+
+## Auto-Remediation Safety
+
+CodeAssist never gives the backend direct Docker access. Remediation is always executed by the Docker agent on the host where the container was observed.
+
+Safety controls:
+
+- Auto-correction is OFF by default.
+- Human approval is required by default.
+- Only `restart_container` is supported.
+- Medium/high-risk actions are never auto-executed.
+- A container must have been discovered by the same project and agent.
+- The same container cannot be restarted more than 3 times/hour.
+- Policies can restrict allowed services, minimum RCA confidence, and max runs/hour.
+- Every allow, block, queue, claim, and result decision is written to `audit_logs`.
+
+If policy blocks auto-correction, the Incidents page shows the RCA recommendation with an Approve button for manual remediation.
+
+## EC2 Docker Deployment Notes
+
+For a simple portfolio deployment on EC2:
+
+1. Launch an Ubuntu EC2 instance.
+2. Install Docker and Docker Compose.
+3. Clone this repo.
+4. Copy `.env.example` to `.env` and set `OPENAI_API_KEY`, `AGENT_API_KEY`, and public API/frontend URLs.
+5. Run `docker compose up --build -d`.
+6. Point a security group at ports `80`/`443` for a reverse proxy, or expose `3000` and `8000` for a temporary demo.
+7. Run the Docker agent on the Docker host with `/var/run/docker.sock` mounted.
+
+For production, put Nginx or Caddy in front of the frontend/backend, terminate TLS, use a managed Postgres with pgvector, rotate `AGENT_API_KEY`, and restrict backend ingress.
+
+## Render Deployment
+
+The root `render.yaml` defines the frontend and backend as Docker web services, plus a private Render Postgres database with pgvector support. In Render, create a Blueprint from this repository and deploy it. The generated `AGENT_API_KEY` is available in the backend service's environment settings.
+
+The Blueprint uses free plans for demos. Render's free web services sleep when idle, and its free Postgres database expires after 30 days; don't use this setup for durable production data.
+
+## Demo GIF / Video Placeholder
+
+Suggested demo flow to record:
+
+1. Index a GitHub repo in Source Mode.
+2. Ask “Where is request handling implemented?” and show file citations.
+3. Open Runtime Mode and show connected Docker agent/services.
+4. Map a service to the indexed repo.
+5. Trigger or show an incident.
+6. Open the root-cause report with runtime evidence and relevant source files.
+7. Show manual restart approval or policy-gated auto-correction settings.
+
+Add the final asset here:
+
+```markdown
+![CodeAssist demo](docs/assets/codeassist-demo.gif)
+```
+
+## Tests
+
+Backend:
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m pytest tests
+```
+
+Frontend:
+
+```powershell
+cd frontend
+npm.cmd run lint
+npm.cmd run build
+```
+
+## AWS Serverless Notes
+
+The serverless deployment path is documented in `docs/serverless-aws.md` and uses:
+
+- Frontend: S3 + CloudFront
+- Backend: API Gateway + Lambda
+- Indexing: SQS + Lambda worker
+- Database: RDS PostgreSQL + pgvector
+
+The EC2 Docker path is simpler for demos; the serverless path is better for showing cloud architecture depth.

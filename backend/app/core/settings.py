@@ -13,6 +13,7 @@ DATABASE_URL = os.getenv(
 STORAGE_DIR = Path(os.getenv("STORAGE_DIR", "storage"))
 REPO_STORAGE_DIR = STORAGE_DIR / "repos"
 INDEX_QUEUE_URL = os.getenv("INDEX_QUEUE_URL", "")
+AGENT_API_KEY = os.getenv("AGENT_API_KEY", "")
 ALLOWED_ORIGINS = _csv_env(
     "ALLOWED_ORIGINS",
     "http://localhost:3000,http://127.0.0.1:3000",
