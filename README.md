@@ -7,8 +7,7 @@ CodeAssist is an AI Engineering Ops platform with two connected workflows:
 
 Live demo links:
 
-- App: https://d1femwt9slkevk.cloudfront.net/
-- Short URL: https://shorturl.at/t59If
+- App: https://codeassist-web-devmehtaa.onrender.com
 
 ## Features
 
